@@ -21,7 +21,7 @@ export class LoginError extends Error {
   }
 }
 
-let tail: Promise<void> = Promise.resolve();
+let running = false;
 
 /** One sign-in at a time. The password is typed into UnitedMasters and then dropped. */
 export function signInToUnitedMasters(email: string, password: string): Promise<string> {
@@ -44,12 +44,15 @@ export function withSignedInPage<T>(
 }
 
 function enqueue<T>(job: () => Promise<T>): Promise<T> {
-  const run = tail.then(job, job);
-  tail = run.then(
-    () => undefined,
-    () => undefined,
-  );
-  return run;
+  if (running) {
+    return Promise.reject(
+      new LoginError("Someone else is loading their streams right now. Try again in a minute.", 429),
+    );
+  }
+  running = true;
+  return job().finally(() => {
+    running = false;
+  });
 }
 
 export function assertCredentials(email: string, password: string): void {
