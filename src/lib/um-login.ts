@@ -2,7 +2,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import net from "node:net";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright-core";
@@ -10,6 +10,7 @@ import { classifyLoginPage } from "./login-message.ts";
 import { parseSession } from "./session.ts";
 
 const LOGIN_URL = "https://unitedmasters.com/login";
+const isWindows = process.platform === "win32";
 
 export class LoginError extends Error {
   readonly status: number;
@@ -75,45 +76,47 @@ async function signInOnce(
   after?: (page: Page) => Promise<void>,
 ): Promise<string> {
   assertCredentials(email, password);
-  const chromePath = findBinary([
-    process.env.CHROME_PATH,
-    "/usr/bin/google-chrome-stable",
-    "/opt/google/chrome/chrome",
-    "/usr/bin/chromium",
-    "/usr/bin/chromium-browser",
-  ]);
+  const chromePath = findBinary(chromeCandidates());
   if (!chromePath) {
     throw new LoginError("Sign-in needs Chrome on this computer, and it isn't available.", 500);
   }
-  if (!findBinary(["/usr/bin/Xvfb"])) {
-    throw new LoginError("Sign-in needs a display on this computer, and it isn't available.", 500);
-  }
-  if (!findBinary(["/usr/bin/xdotool"])) {
-    throw new LoginError("Sign-in needs a way to type on this computer, and it isn't available.", 500);
+
+  const useVirtualDisplay = !isWindows;
+  if (useVirtualDisplay) {
+    if (!findBinary(["/usr/bin/Xvfb"])) {
+      throw new LoginError("Sign-in needs a display on this computer, and it isn't available.", 500);
+    }
+    if (!findBinary(["/usr/bin/xdotool"])) {
+      throw new LoginError("Sign-in needs a way to type on this computer, and it isn't available.", 500);
+    }
   }
 
-  const display = freeDisplay();
+  const display = useVirtualDisplay ? freeDisplay() : null;
   const profile = await mkdtemp(join(tmpdir(), "ledger-login-"));
   const home = join(profile, "home");
   await mkdir(home);
   const port = await freePort();
-  const xvfb = spawn(
-    "Xvfb",
-    [display, "-screen", "0", "1280x900x24", "-nolisten", "tcp"],
-    { stdio: "ignore", detached: true },
-  );
-  xvfb.unref();
+  const xvfb = display
+    ? spawn("Xvfb", [display, "-screen", "0", "1280x900x24", "-nolisten", "tcp"], {
+        stdio: "ignore",
+        detached: true,
+      })
+    : undefined;
+  xvfb?.unref();
   let chrome: ChildProcess | undefined;
   let browser: Browser | undefined;
 
   try {
-    const displayReady = await waitFor(
-      () => existsSync(`/tmp/.X11-unix/X${display.slice(1)}`),
-      5000,
-    );
-    if (!displayReady) {
-      throw new LoginError("The sign-in display didn't start. Try again.", 502);
+    if (display) {
+      const displayReady = await waitFor(
+        () => existsSync(`/tmp/.X11-unix/X${display.slice(1)}`),
+        5000,
+      );
+      if (!displayReady) {
+        throw new LoginError("The sign-in display didn't start. Try again.", 502);
+      }
     }
+
     chrome = spawn(
       chromePath,
       [
@@ -133,9 +136,12 @@ async function signInOnce(
         LOGIN_URL,
       ],
       {
-        env: { ...process.env, DISPLAY: display, HOME: home },
+        env: display
+          ? { ...process.env, DISPLAY: display, HOME: home }
+          : { ...process.env, HOME: home },
         stdio: "ignore",
         detached: true,
+        windowsHide: false,
       },
     );
     chrome.unref();
@@ -197,14 +203,18 @@ async function dismissCookies(page: Page): Promise<void> {
   await delay(300);
 }
 
-async function typeInto(page: Page, display: string, selector: string, value: string): Promise<void> {
-  const windowId = await findWindow(display);
+async function typeInto(page: Page, display: string | null, selector: string, value: string): Promise<void> {
   await focusField(page, selector);
   await delay(200);
-  if (windowId) {
-    await xdotool(display, ["type", "--window", windowId, "--delay", "12", "--file", "-"], value);
+  if (display) {
+    const windowId = await findWindow(display);
+    if (windowId) {
+      await xdotool(display, ["type", "--window", windowId, "--delay", "12", "--file", "-"], value);
+    } else {
+      await xdotool(display, ["type", "--delay", "12", "--file", "-"], value);
+    }
   } else {
-    await xdotool(display, ["type", "--delay", "12", "--file", "-"], value);
+    await page.keyboard.type(value, { delay: 12 });
   }
   const typed = await page.evaluate((target) => {
     const field = document.querySelector(target);
@@ -213,10 +223,15 @@ async function typeInto(page: Page, display: string, selector: string, value: st
   if (typed === value.length) return;
   await focusField(page, selector);
   await delay(200);
-  if (windowId) {
-    await xdotool(display, ["type", "--window", windowId, "--delay", "18", "--file", "-"], value);
+  if (display) {
+    const windowId = await findWindow(display);
+    if (windowId) {
+      await xdotool(display, ["type", "--window", windowId, "--delay", "18", "--file", "-"], value);
+    } else {
+      await xdotool(display, ["type", "--delay", "18", "--file", "-"], value);
+    }
   } else {
-    await xdotool(display, ["type", "--delay", "18", "--file", "-"], value);
+    await page.keyboard.type(value, { delay: 18 });
   }
 }
 
@@ -268,6 +283,27 @@ async function waitForSession(
     );
   }
   throw new LoginError("UnitedMasters didn't finish signing in. Try again.", 502);
+}
+
+function chromeCandidates(): Array<string | undefined> {
+  const localAppData = process.env.LOCALAPPDATA;
+  const programFiles = process.env.ProgramFiles;
+  const programFilesX86 = process.env["ProgramFiles(x86)"];
+  return [
+    process.env.CHROME_PATH,
+    programFiles ? join(programFiles, "Google", "Chrome", "Application", "chrome.exe") : undefined,
+    programFilesX86
+      ? join(programFilesX86, "Google", "Chrome", "Application", "chrome.exe")
+      : undefined,
+    localAppData
+      ? join(localAppData, "Google", "Chrome", "Application", "chrome.exe")
+      : undefined,
+    join(homedir(), "AppData", "Local", "Google", "Chrome", "Application", "chrome.exe"),
+    "/usr/bin/google-chrome-stable",
+    "/opt/google/chrome/chrome",
+    "/usr/bin/chromium",
+    "/usr/bin/chromium-browser",
+  ];
 }
 
 function findBinary(candidates: Array<string | undefined>): string | null {
@@ -365,6 +401,13 @@ function xdotool(display: string, args: string[], input?: string): Promise<strin
 
 function killProcess(child: ChildProcess | undefined): void {
   if (!child?.pid) return;
+  if (isWindows) {
+    spawn("taskkill", ["/pid", String(child.pid), "/T", "/F"], {
+      stdio: "ignore",
+      windowsHide: true,
+    });
+    return;
+  }
   try {
     process.kill(-child.pid, "SIGKILL");
   } catch {
