@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { SignInDialog } from "@/components/sign-in-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -30,10 +31,7 @@ const numberFormat = new Intl.NumberFormat("en-US");
 
 export function CatalogBoard({ initial }: { initial: Catalog }) {
   const [catalog, setCatalog] = useState(initial);
-  const [session, setSession] = useState("");
-  const [showSession, setShowSession] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [signInOpen, setSignInOpen] = useState(false);
   const [importText, setImportText] = useState("");
   const [importError, setImportError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
@@ -69,30 +67,9 @@ export function CatalogBoard({ initial }: { initial: Catalog }) {
 
   const totals = useMemo(() => sumPlatforms(rows), [rows]);
 
-  async function onConnect(event: FormEvent) {
-    event.preventDefault();
-    setError(null);
-    setLoading(true);
-    try {
-      const response = await fetch("/api/catalog", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ session }),
-      });
-      const body = (await response.json()) as Catalog & { error?: string };
-      if (!response.ok) {
-        setError(body.error ?? "UnitedMasters didn't return a catalog.");
-        return;
-      }
-      setCatalog(body);
-      setSession("");
-      setOpenId(null);
-    } catch {
-      setError("The pull didn't finish. Check your connection and try again.");
-    } finally {
-      setLoading(false);
-    }
-  }
+  useEffect(() => {
+    if (initial.source === "sample") setSignInOpen(true);
+  }, [initial.source]);
 
   function onImport() {
     setImportError(null);
@@ -109,7 +86,6 @@ export function CatalogBoard({ initial }: { initial: Catalog }) {
         setImportError("That file didn't include Spotify, Apple Music, or YouTube stream counts.");
         return;
       }
-      setError(null);
       setCatalog({
         source: "import",
         artistName: catalog.source === "sample" ? null : catalog.artistName,
@@ -187,64 +163,20 @@ export function CatalogBoard({ initial }: { initial: Catalog }) {
         <div className="flex flex-col gap-6">
           <Card>
             <CardHeader>
-              <CardTitle>Read your account</CardTitle>
+              <CardTitle>Your account</CardTitle>
               <CardDescription>
-                UnitedMasters has no public catalog API. This uses the session cookie from a
-                browser where you are already logged in, sends it only to UnitedMasters, and
-                does not save it.
+                Sign in with the email and password you use for UnitedMasters. This reads the
+                all-time chart on each live song. The password is not saved.
               </CardDescription>
             </CardHeader>
-            <CardContent>
-              <form className="flex flex-col gap-3" onSubmit={onConnect}>
-                <label className="flex flex-col gap-1.5 text-sm" htmlFor="session">
-                  Session cookie
-                  <Input
-                    id="session"
-                    name="session"
-                    type={showSession ? "text" : "password"}
-                    autoComplete="off"
-                    spellCheck={false}
-                    value={session}
-                    placeholder="Paste the session value"
-                    onChange={(event) => setSession(event.target.value)}
-                    aria-invalid={error ? true : undefined}
-                    className="h-10"
-                  />
-                </label>
-                <button
-                  type="button"
-                  className="self-start text-xs text-muted-foreground underline-offset-4 hover:underline"
-                  onClick={() => setShowSession((value) => !value)}
-                >
-                  {showSession ? "Hide cookie" : "Show cookie"}
-                </button>
-                <Button type="submit" disabled={loading || session.trim().length === 0} className="h-10">
-                  {loading ? "Reading Insights…" : "Load catalog"}
-                </Button>
-                {error ? (
-                  <p className="text-sm text-destructive" role="alert">
-                    {error}
-                  </p>
-                ) : null}
-              </form>
-              <details className="mt-4 text-sm text-muted-foreground">
-                <summary className="cursor-pointer text-foreground">Where to copy the cookie</summary>
-                <ol className="mt-3 list-decimal space-y-2 pl-4">
-                  <li>Log in at unitedmasters.com and leave that tab open.</li>
-                  <li>
-                    Open developer tools. In Chrome, go to Application, then Cookies, then
-                    https://unitedmasters.com. In Firefox, go to Storage, then Cookies.
-                  </li>
-                  <li>Copy the value of the cookie named session. Not the whole cookie list.</li>
-                  <li>
-                    Counts trail the stores by about 2–3 days. Streams from before a release was
-                    delivered through UnitedMasters are not in Insights.
-                  </li>
-                </ol>
-                <p className="mt-3">
-                  Treat the cookie like a password. Keep this page to yourself.
-                </p>
-              </details>
+            <CardContent className="flex flex-col gap-3">
+              <Button type="button" className="h-10" onClick={() => setSignInOpen(true)}>
+                Sign in
+              </Button>
+              <p className="text-sm text-muted-foreground">
+                Counts trail the stores by about 2–3 days. Streams from before a release was
+                delivered through UnitedMasters are not included.
+              </p>
             </CardContent>
           </Card>
 
@@ -389,6 +321,14 @@ export function CatalogBoard({ initial }: { initial: Catalog }) {
           )}
         </section>
       </div>
+      <SignInDialog
+        open={signInOpen}
+        onOpenChange={setSignInOpen}
+        onCatalog={(next) => {
+          setCatalog(next);
+          setOpenId(null);
+        }}
+      />
     </div>
   );
 }

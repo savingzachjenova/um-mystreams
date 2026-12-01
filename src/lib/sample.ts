@@ -8,7 +8,7 @@ export function sampleCatalog(now = "2026-11-30T23:00:00.000Z"): Catalog {
     fetchedAt: now,
     tried: [],
     warnings: [],
-    note: "Sample catalog. These releases and counts are invented so you can see the ledger before connecting your UnitedMasters account.",
+    note: "Sample catalog. These releases and counts are invented. Sign in to replace them with your UnitedMasters account.",
     releases: [
       {
         id: "glass-hotel",
