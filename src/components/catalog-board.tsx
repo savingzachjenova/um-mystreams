@@ -109,6 +109,7 @@ export function CatalogBoard({ initial }: { initial: Catalog }) {
         setImportError("That file didn't include Spotify, Apple Music, or YouTube stream counts.");
         return;
       }
+      setError(null);
       setCatalog({
         source: "import",
         artistName: catalog.source === "sample" ? null : catalog.artistName,
@@ -168,7 +169,7 @@ export function CatalogBoard({ initial }: { initial: Catalog }) {
           </div>
           <Badge variant={catalog.source === "sample" ? "secondary" : "default"}>
             {catalog.source === "sample"
-              ? "Sample catalog"
+              ? `Sample · ${catalog.artistName ?? "catalog"}`
               : catalog.source === "import"
                 ? "Imported"
                 : catalog.artistName ?? "Your catalog"}
@@ -304,7 +305,7 @@ export function CatalogBoard({ initial }: { initial: Catalog }) {
           </div>
 
           <p className="text-sm text-muted-foreground">
-            {catalog.artistName && catalog.source !== "sample" ? `${catalog.artistName}. ` : ""}
+            {catalog.artistName ? `${catalog.artistName}. ` : ""}
             {catalog.note} {formatWhen(catalog.fetchedAt)}
           </p>
           {catalog.warnings.length > 0 ? (
