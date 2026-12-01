@@ -20,7 +20,7 @@ const display = Fraunces({
 export const metadata: Metadata = {
   title: "Stream Ledger",
   description:
-    "Apple Music and Spotify stream counts for every release on your UnitedMasters account.",
+    "Look up all-time Spotify, Apple Music, and YouTube streams for any UnitedMasters artist.",
   robots: { index: false, follow: false },
 };
 

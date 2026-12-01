@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { SignInDialog } from "@/components/sign-in-dialog";
+import { useMemo, useState } from "react";
+import { SignInForm } from "@/components/sign-in-form";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -31,7 +31,7 @@ const numberFormat = new Intl.NumberFormat("en-US");
 
 export function CatalogBoard({ initial }: { initial: Catalog }) {
   const [catalog, setCatalog] = useState(initial);
-  const [signInOpen, setSignInOpen] = useState(false);
+  const [formKey, setFormKey] = useState(0);
   const [importText, setImportText] = useState("");
   const [importError, setImportError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
@@ -67,9 +67,12 @@ export function CatalogBoard({ initial }: { initial: Catalog }) {
 
   const totals = useMemo(() => sumPlatforms(rows), [rows]);
 
-  useEffect(() => {
-    if (initial.source === "sample") setSignInOpen(true);
-  }, [initial.source]);
+  function startOver() {
+    setCatalog(initial);
+    setQuery("");
+    setOpenId(null);
+    setFormKey((value) => value + 1);
+  }
 
   function onImport() {
     setImportError(null);
@@ -139,13 +142,13 @@ export function CatalogBoard({ initial }: { initial: Catalog }) {
           <div className="max-w-2xl">
             <h1 className="font-heading text-4xl tracking-tight sm:text-5xl">Stream Ledger</h1>
             <p className="mt-3 text-base text-muted-foreground sm:text-lg">
-              Apple Music and Spotify stream counts for every release on your UnitedMasters
-              account, with YouTube alongside them.
+              Any UnitedMasters artist can look up all-time Spotify, Apple Music, and YouTube
+              streams for their live songs.
             </p>
           </div>
           <Badge variant={catalog.source === "sample" ? "secondary" : "default"}>
             {catalog.source === "sample"
-              ? `Sample · ${catalog.artistName ?? "catalog"}`
+              ? "Example"
               : catalog.source === "import"
                 ? "Imported"
                 : catalog.artistName ?? "Your catalog"}
@@ -163,16 +166,28 @@ export function CatalogBoard({ initial }: { initial: Catalog }) {
         <div className="flex flex-col gap-6">
           <Card>
             <CardHeader>
-              <CardTitle>Your account</CardTitle>
+              <CardTitle>{catalog.source === "unitedmasters" ? catalog.artistName ?? "Your songs" : "Look up an account"}</CardTitle>
               <CardDescription>
-                Sign in with the email and password you use for UnitedMasters. This reads the
-                all-time chart on each live song. The password is not saved.
+                {catalog.source === "unitedmasters"
+                  ? "All-time counts from the chart on each live song. Drafts and taken-down releases are left out."
+                  : "Sign in with your UnitedMasters email and password. Anyone with an account can look up their own live songs."}
               </CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col gap-3">
-              <Button type="button" className="h-10" onClick={() => setSignInOpen(true)}>
-                Sign in
-              </Button>
+              {catalog.source === "unitedmasters" ? (
+                <Button type="button" variant="outline" className="h-10" onClick={startOver}>
+                  Check another account
+                </Button>
+              ) : (
+                <SignInForm
+                  key={formKey}
+                  onCatalog={(next) => {
+                    setCatalog(next);
+                    setOpenId(null);
+                    setQuery("");
+                  }}
+                />
+              )}
               <p className="text-sm text-muted-foreground">
                 Counts trail the stores by about 2–3 days. Streams from before a release was
                 delivered through UnitedMasters are not included.
@@ -182,7 +197,7 @@ export function CatalogBoard({ initial }: { initial: Catalog }) {
 
           <Card>
             <CardHeader>
-              <CardTitle>Paste a report</CardTitle>
+              <CardTitle>Import a file instead</CardTitle>
               <CardDescription>
                 If the account read comes back empty, paste the Insights network response or a
                 Wallet CSV. That import stays in this browser.
@@ -321,14 +336,6 @@ export function CatalogBoard({ initial }: { initial: Catalog }) {
           )}
         </section>
       </div>
-      <SignInDialog
-        open={signInOpen}
-        onOpenChange={setSignInOpen}
-        onCatalog={(next) => {
-          setCatalog(next);
-          setOpenId(null);
-        }}
-      />
     </div>
   );
 }

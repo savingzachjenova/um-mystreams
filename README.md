@@ -1,6 +1,6 @@
 # Stream Ledger
 
-Apple Music and Spotify stream counts for every release on a UnitedMasters account, with YouTube in the same table. UnitedMasters does not publish a catalog API. A sign-in dialog takes the email and password for your own account, uses them once to open that account, and then reads the all-time chart on each live song. Drafts and taken-down releases are left out.
+A lookup tool for any UnitedMasters artist. Enter that account's email and password, and the page loads all-time Spotify, Apple Music, and YouTube streams for each live song. Drafts and taken-down releases are left out. UnitedMasters does not publish a catalog API, so the tool signs in once, reads the all-time charts, and discards the password.
 
 The password is not saved, logged, or sent anywhere except UnitedMasters. A sample catalog is shown until you sign in. You can also paste an Insights JSON response or a Wallet CSV.
 
@@ -15,7 +15,7 @@ npm install
 npm run dev
 ```
 
-Open the local site the dev server prints. The sign-in dialog opens on its own.
+Open the local site the dev server prints. The lookup form is on the page. Enter any UnitedMasters email and password, then choose Get my streams. After the songs load, Check another account clears them so the next person can look up theirs.
 
 ## Tests
 

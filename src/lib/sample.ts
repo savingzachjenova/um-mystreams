@@ -8,7 +8,7 @@ export function sampleCatalog(now = "2026-11-30T23:00:00.000Z"): Catalog {
     fetchedAt: now,
     tried: [],
     warnings: [],
-    note: "Sample catalog. These releases and counts are invented. Sign in to replace them with your UnitedMasters account.",
+    note: "Example only. Mara Voss is not a real artist. Sign in with any UnitedMasters account to replace these numbers.",
     releases: [
       {
         id: "glass-hotel",
