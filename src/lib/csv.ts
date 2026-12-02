@@ -105,11 +105,14 @@ export function catalogToCsv(releases: ReleaseCount[]): string {
   ];
   for (const release of releases) {
     if (release.tracks.length === 0) {
-      lines.push(csvLine(release, null));
+      lines.push(csvLine(release, null, false));
       continue;
     }
+    if (release.tracks.length > 1) {
+      lines.push(csvLine(release, null, true));
+    }
     for (const track of release.tracks) {
-      lines.push(csvLine(release, track));
+      lines.push(csvLine(release, track, false));
     }
   }
   return lines.join("\n");
@@ -118,6 +121,7 @@ export function catalogToCsv(releases: ReleaseCount[]): string {
 function csvLine(
   release: ReleaseCount,
   track: ReleaseCount["tracks"][number] | null,
+  projectTotal: boolean,
 ): string {
   const spotify = track?.spotify ?? release.spotify;
   const apple = track?.apple ?? release.apple;
@@ -127,7 +131,7 @@ function csvLine(
     release.type ?? "",
     release.releaseDate ?? "",
     release.upc ?? "",
-    track?.title ?? "",
+    projectTotal ? "Project total" : (track?.title ?? ""),
     track?.isrc ?? "",
     spotify ?? "",
     apple ?? "",

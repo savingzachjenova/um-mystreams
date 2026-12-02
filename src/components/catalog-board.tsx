@@ -37,7 +37,7 @@ export function CatalogBoard({ initial }: { initial: Catalog }) {
   const [query, setQuery] = useState("");
   const [sortKey, setSortKey] = useState<SortKey>("total");
   const [sortAsc, setSortAsc] = useState(false);
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [openIds, setOpenIds] = useState<Set<string>>(() => multiTrackIds(initial.releases));
 
   const rows = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -70,8 +70,17 @@ export function CatalogBoard({ initial }: { initial: Catalog }) {
   function startOver() {
     setCatalog(initial);
     setQuery("");
-    setOpenId(null);
+    setOpenIds(multiTrackIds(initial.releases));
     setFormKey((value) => value + 1);
+  }
+
+  function toggleTracks(id: string) {
+    setOpenIds((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
   }
 
   function onImport() {
@@ -99,7 +108,7 @@ export function CatalogBoard({ initial }: { initial: Catalog }) {
         tried: [],
       });
       setImportText("");
-      setOpenId(null);
+      setOpenIds(multiTrackIds(releases));
     } catch {
       setImportError("That wasn't readable JSON or CSV.");
     }
@@ -183,7 +192,7 @@ export function CatalogBoard({ initial }: { initial: Catalog }) {
                   key={formKey}
                   onCatalog={(next) => {
                     setCatalog(next);
-                    setOpenId(null);
+                    setOpenIds(multiTrackIds(next.releases));
                     setQuery("");
                   }}
                 />
@@ -305,32 +314,71 @@ export function CatalogBoard({ initial }: { initial: Catalog }) {
                       <ReleaseRows
                         key={release.id}
                         release={release}
-                        open={openId === release.id}
-                        onToggle={() => setOpenId(openId === release.id ? null : release.id)}
+                        open={openIds.has(release.id)}
+                        onToggle={() => toggleTracks(release.id)}
                       />
                     ))}
                   </TableBody>
                 </Table>
               </div>
               <ul className="flex flex-col gap-3 md:hidden">
-                {rows.map((release) => (
-                  <li key={release.id}>
-                    <Card size="sm">
-                      <CardHeader>
-                        <CardTitle>{release.title}</CardTitle>
-                        <CardDescription>
-                          {[release.type, formatDate(release.releaseDate)].filter(Boolean).join(" · ")}
-                        </CardDescription>
-                      </CardHeader>
-                      <CardContent className="grid grid-cols-2 gap-2 font-mono text-sm">
-                        <MobileCount label="Spotify" value={release.spotify} />
-                        <MobileCount label="Apple Music" value={release.apple} />
-                        <MobileCount label="YouTube" value={release.youtube} />
-                        <MobileCount label="Total" value={releaseTotal(release)} />
-                      </CardContent>
-                    </Card>
-                  </li>
-                ))}
+                {rows.map((release) => {
+                  const open = openIds.has(release.id);
+                  return (
+                    <li key={release.id}>
+                      <Card size="sm">
+                        <CardHeader>
+                          <CardTitle>{release.title}</CardTitle>
+                          <CardDescription>
+                            {[release.type, formatDate(release.releaseDate)].filter(Boolean).join(" · ")}
+                            {release.tracks.length > 1 ? ` · ${release.tracks.length} songs` : ""}
+                          </CardDescription>
+                        </CardHeader>
+                        <CardContent className="flex flex-col gap-3">
+                          <div className="grid grid-cols-2 gap-2 font-mono text-sm">
+                            <MobileCount label="Spotify" value={release.spotify} />
+                            <MobileCount label="Apple Music" value={release.apple} />
+                            <MobileCount label="YouTube" value={release.youtube} />
+                            <MobileCount label="Project total" value={releaseTotal(release)} />
+                          </div>
+                          {release.tracks.length > 1 ? (
+                            <>
+                              <button
+                                type="button"
+                                className="self-start text-xs text-primary underline-offset-4 hover:underline"
+                                onClick={() => toggleTracks(release.id)}
+                                aria-expanded={open}
+                              >
+                                {open ? "Hide songs" : "Show songs"}
+                              </button>
+                              {open ? (
+                                <ul className="flex flex-col gap-2 border-t border-border pt-3">
+                                  {release.tracks.map((track) => (
+                                    <li
+                                      key={`${release.id}-${track.isrc ?? track.title}`}
+                                      className="grid grid-cols-2 gap-2 font-mono text-sm"
+                                    >
+                                      <div className="col-span-2 text-sm text-muted-foreground">
+                                        {track.title}
+                                        {track.isrc ? (
+                                          <span className="mt-0.5 block font-mono text-[11px]">{track.isrc}</span>
+                                        ) : null}
+                                      </div>
+                                      <MobileCount label="Spotify" value={track.spotify} />
+                                      <MobileCount label="Apple Music" value={track.apple} />
+                                      <MobileCount label="YouTube" value={track.youtube} />
+                                      <MobileCount label="Total" value={releaseTotal(track)} />
+                                    </li>
+                                  ))}
+                                </ul>
+                              ) : null}
+                            </>
+                          ) : null}
+                        </CardContent>
+                      </Card>
+                    </li>
+                  );
+                })}
               </ul>
             </>
           )}
@@ -390,6 +438,7 @@ function ReleaseRows({
   open: boolean;
   onToggle: () => void;
 }) {
+  const multi = release.tracks.length > 1;
   return (
     <>
       <TableRow>
@@ -398,16 +447,16 @@ function ReleaseRows({
             <span className="font-medium">{release.title}</span>
             <span className="text-xs text-muted-foreground">
               {release.type ?? "Release"}
-              {release.tracks.length > 1 ? ` · ${release.tracks.length} tracks` : ""}
+              {multi ? ` · ${release.tracks.length} songs · project total` : ""}
             </span>
-            {release.tracks.length > 0 ? (
+            {multi ? (
               <button
                 type="button"
                 className="self-start text-xs text-primary underline-offset-4 hover:underline"
                 onClick={onToggle}
                 aria-expanded={open}
               >
-                {open ? "Hide tracks" : "Show tracks"}
+                {open ? "Hide songs" : "Show songs"}
               </button>
             ) : null}
           </div>
@@ -418,7 +467,7 @@ function ReleaseRows({
         <CountCell value={release.youtube} />
         <TableCell className="text-right font-mono font-medium">{numberFormat.format(releaseTotal(release))}</TableCell>
       </TableRow>
-      {open
+      {open && multi
         ? release.tracks.map((track) => (
             <TableRow key={`${release.id}-${track.isrc ?? track.title}`} className="bg-muted/40">
               <TableCell className="pl-8 text-muted-foreground">
@@ -437,6 +486,10 @@ function ReleaseRows({
         : null}
     </>
   );
+}
+
+function multiTrackIds(releases: ReleaseCount[]): Set<string> {
+  return new Set(releases.filter((release) => release.tracks.length > 1).map((release) => release.id));
 }
 
 function CountCell({ value }: { value: number | null }) {
